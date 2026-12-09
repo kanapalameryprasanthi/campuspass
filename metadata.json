@@ -1,0 +1,6 @@
+{
+  "name": "CampusPass",
+  "description": "Smart College Password Authentication System — One Campus. One Secure Identity.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

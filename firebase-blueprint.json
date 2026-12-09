@@ -1,0 +1,283 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "CampusPass identity profile storing role, department, and session revocation metadata without secrets or plaintext passwords.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 120 },
+        "campusId": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "department": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["student", "faculty", "admin"] },
+        "status": { "type": "string", "enum": ["active", "deactivated", "locked"] },
+        "sessionRevokedAt": { "type": "number" },
+        "lastLoginAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "email", "campusId", "department", "role", "status", "sessionRevokedAt", "createdAt", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted administrator membership marker document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedBy", "createdAt"]
+    },
+    "AcademicRecord": {
+      "title": "AcademicRecord",
+      "description": "Student subject attendance, internal marks, and grade records managed by faculty and admins.",
+      "type": "object",
+      "properties": {
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "campusId": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "department": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "subjectCode": { "type": "string", "minLength": 2, "maxLength": 20 },
+        "subjectName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "attendedClasses": { "type": "number" },
+        "totalClasses": { "type": "number" },
+        "attendancePct": { "type": "number" },
+        "internalMarks": { "type": "number" },
+        "maxMarks": { "type": "number" },
+        "semesterGrade": { "type": "string", "minLength": 1, "maxLength": 8 },
+        "semester": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentUid", "studentName", "campusId", "department", "subjectCode", "subjectName", "attendedClasses", "totalClasses", "attendancePct", "internalMarks", "maxMarks", "semesterGrade", "semester", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "StudyMaterial": {
+      "title": "StudyMaterial",
+      "description": "Course study materials uploaded by faculty.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "subjectCode": { "type": "string", "minLength": 2, "maxLength": 20 },
+        "department": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 600 },
+        "resourceType": { "type": "string", "enum": ["Lecture Notes", "Lab Manual", "Reference Guide", "Slide Deck"] },
+        "resourceUrl": { "type": "string", "maxLength": 300 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "visibility": { "type": "string", "enum": ["campus"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subjectCode", "department", "description", "resourceType", "authorUid", "authorName", "visibility", "createdAt", "updatedAt"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Coursework assignments published by faculty.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "subjectCode": { "type": "string", "minLength": 2, "maxLength": 20 },
+        "department": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "dueDate": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "maxScore": { "type": "number" },
+        "description": { "type": "string", "minLength": 2, "maxLength": 600 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "visibility": { "type": "string", "enum": ["campus"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subjectCode", "department", "dueDate", "maxScore", "description", "createdByUid", "createdByName", "visibility", "createdAt", "updatedAt"]
+    },
+    "AssignmentSubmission": {
+      "title": "AssignmentSubmission",
+      "description": "Student assignment submission and quiz score records.",
+      "type": "object",
+      "properties": {
+        "assignmentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assignmentTitle": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "status": { "type": "string", "enum": ["pending", "submitted", "graded"] },
+        "submissionNote": { "type": "string", "maxLength": 500 },
+        "score": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assignmentId", "assignmentTitle", "studentUid", "studentName", "status", "submissionNote", "score", "createdAt", "updatedAt"]
+    },
+    "LibraryBook": {
+      "title": "LibraryBook",
+      "description": "Digital library book catalog entry.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "author": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "isbn": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "totalCopies": { "type": "number" },
+        "availableCopies": { "type": "number" },
+        "visibility": { "type": "string", "enum": ["campus"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "author", "category", "isbn", "totalCopies", "availableCopies", "visibility", "createdAt", "updatedAt"]
+    },
+    "LibraryLoan": {
+      "title": "LibraryLoan",
+      "description": "Student book borrowing and reading history record.",
+      "type": "object",
+      "properties": {
+        "bookId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "bookTitle": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "status": { "type": "string", "enum": ["borrowed", "returned"] },
+        "dueDate": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookId", "bookTitle", "studentUid", "studentName", "status", "dueDate", "createdAt", "updatedAt"]
+    },
+    "LabReservation": {
+      "title": "LabReservation",
+      "description": "Computer laboratory reservation slot and access request history.",
+      "type": "object",
+      "properties": {
+        "labId": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "labName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "workstationNo": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "slotTime": { "type": "string", "minLength": 3, "maxLength": 60 },
+        "dateStr": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "purpose": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "status": { "type": "string", "enum": ["reserved", "cancelled", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["labId", "labName", "workstationNo", "slotTime", "dateStr", "purpose", "studentUid", "studentName", "status", "createdAt", "updatedAt"]
+    },
+    "WifiSession": {
+      "title": "WifiSession",
+      "description": "Campus Wi-Fi connection and session expiry log.",
+      "type": "object",
+      "properties": {
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ssid": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "ipAddress": { "type": "string", "minLength": 7, "maxLength": 45 },
+        "macAlias": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "status": { "type": "string", "enum": ["connected", "disconnected", "expired"] },
+        "expiresAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentUid", "ssid", "ipAddress", "macAlias", "status", "expiresAtMs", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security audit trail recording authentication, authorization, and admin events without secrets.",
+      "type": "object",
+      "properties": {
+        "eventType": {
+          "type": "string",
+          "enum": [
+            "USER_REGISTERED",
+            "LOGIN_SUCCESS",
+            "LOGIN_FAILED",
+            "LOCKOUT_SIMULATION",
+            "PASSWORD_RESET_REQUESTED",
+            "PASSWORD_CHANGED",
+            "LOGOUT",
+            "UNAUTHORIZED_ACCESS_ATTEMPT",
+            "ADMIN_ROLE_CHANGED",
+            "ADMIN_STATUS_CHANGED",
+            "ADMIN_SESSION_REVOKED",
+            "ADMIN_POLICY_UPDATED",
+            "LAB_DEMO_EXECUTED"
+          ]
+        },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["student", "faculty", "admin", "unauthenticated"] },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "outcome": { "type": "string", "enum": ["success", "failure", "blocked", "simulated"] },
+        "summary": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "source": { "type": "string", "enum": ["client", "server-verified", "simulator"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventType", "actorUid", "actorEmail", "actorRole", "targetUid", "outcome", "summary", "source", "createdAt"]
+    },
+    "SecurityPolicy": {
+      "title": "SecurityPolicy",
+      "description": "Campus-wide authentication and password policy configuration.",
+      "type": "object",
+      "properties": {
+        "minPasswordLength": { "type": "number" },
+        "requireUppercase": { "type": "boolean" },
+        "requireNumber": { "type": "boolean" },
+        "requireSpecial": { "type": "boolean" },
+        "maxFailedAttemptsSim": { "type": "number" },
+        "lockoutMinutesSim": { "type": "number" },
+        "sessionTimeoutMinutes": { "type": "number" },
+        "visibility": { "type": "string", "enum": ["campus"] },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["minPasswordLength", "requireUppercase", "requireNumber", "requireSpecial", "maxFailedAttemptsSim", "lockoutMinutesSim", "sessionTimeoutMinutes", "visibility", "updatedByUid", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User identity profiles isolated by owner, faculty (students only), and admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted administrator lookup collection."
+    },
+    "/academics/{recordId}": {
+      "schema": { "$ref": "#/entities/AcademicRecord" },
+      "description": "Student attendance, internal marks, and semester grades."
+    },
+    "/materials/{materialId}": {
+      "schema": { "$ref": "#/entities/StudyMaterial" },
+      "description": "Faculty-published study materials."
+    },
+    "/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/Assignment" },
+      "description": "Faculty-published coursework assignments."
+    },
+    "/assignment_submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/AssignmentSubmission" },
+      "description": "Student assignment submissions and graded scores."
+    },
+    "/library_books/{bookId}": {
+      "schema": { "$ref": "#/entities/LibraryBook" },
+      "description": "Digital library catalog."
+    },
+    "/library_loans/{loanId}": {
+      "schema": { "$ref": "#/entities/LibraryLoan" },
+      "description": "Student book loan and reading history."
+    },
+    "/lab_reservations/{reservationId}": {
+      "schema": { "$ref": "#/entities/LabReservation" },
+      "description": "Computer lab workstation bookings."
+    },
+    "/wifi_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/WifiSession" },
+      "description": "Campus Wi-Fi connection and session history."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable security audit log records."
+    },
+    "/security_policies/{policyId}": {
+      "schema": { "$ref": "#/entities/SecurityPolicy" },
+      "description": "Campus password and session security policy settings."
+    }
+  }
+}

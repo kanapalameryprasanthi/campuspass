@@ -1,0 +1,554 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core identity and validation primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'kanapalameryprasanthi@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isFaculty() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'faculty'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+    }
+
+    // Entity validation blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'campusId', 'department', 'role', 'status', 'sessionRevokedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'email', 'campusId', 'department', 'role', 'status', 'sessionRevokedAt', 'lastLoginAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.campusId is string && data.campusId.size() >= 3 && data.campusId.size() <= 32
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 80
+        && data.role in ['student', 'faculty', 'admin']
+        && data.status in ['active', 'deactivated', 'locked']
+        && data.sessionRevokedAt is number && data.sessionRevokedAt >= 0
+        && (!('lastLoginAt' in data) || (data.lastLoginAt is string && data.lastLoginAt.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['uid', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAcademicRecord(data) {
+      return data.keys().hasAll(['studentUid', 'studentName', 'campusId', 'department', 'subjectCode', 'subjectName', 'attendedClasses', 'totalClasses', 'attendancePct', 'internalMarks', 'maxMarks', 'semesterGrade', 'semester', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['studentUid', 'studentName', 'campusId', 'department', 'subjectCode', 'subjectName', 'attendedClasses', 'totalClasses', 'attendancePct', 'internalMarks', 'maxMarks', 'semesterGrade', 'semester', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.studentUid)
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100
+        && data.campusId is string && data.campusId.size() >= 3 && data.campusId.size() <= 32
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 80
+        && data.subjectCode is string && data.subjectCode.size() >= 2 && data.subjectCode.size() <= 20
+        && data.subjectName is string && data.subjectName.size() >= 2 && data.subjectName.size() <= 120
+        && data.attendedClasses is number && data.attendedClasses >= 0 && data.attendedClasses <= 1000
+        && data.totalClasses is number && data.totalClasses >= 0 && data.totalClasses <= 1000
+        && data.attendancePct is number && data.attendancePct >= 0 && data.attendancePct <= 100
+        && data.internalMarks is number && data.internalMarks >= 0 && data.internalMarks <= 500
+        && data.maxMarks is number && data.maxMarks >= 1 && data.maxMarks <= 500
+        && data.semesterGrade is string && data.semesterGrade.size() >= 1 && data.semesterGrade.size() <= 8
+        && data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 32
+        && isValidId(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudyMaterial(data) {
+      return data.keys().hasAll(['title', 'subjectCode', 'department', 'description', 'resourceType', 'authorUid', 'authorName', 'visibility', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'subjectCode', 'department', 'description', 'resourceType', 'resourceUrl', 'authorUid', 'authorName', 'visibility', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.subjectCode is string && data.subjectCode.size() >= 2 && data.subjectCode.size() <= 20
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 80
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 600
+        && data.resourceType in ['Lecture Notes', 'Lab Manual', 'Reference Guide', 'Slide Deck']
+        && (!('resourceUrl' in data) || (data.resourceUrl is string && data.resourceUrl.size() <= 300))
+        && isValidId(data.authorUid)
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 100
+        && data.visibility == 'campus'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssignment(data) {
+      return data.keys().hasAll(['title', 'subjectCode', 'department', 'dueDate', 'maxScore', 'description', 'createdByUid', 'createdByName', 'visibility', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'subjectCode', 'department', 'dueDate', 'maxScore', 'description', 'createdByUid', 'createdByName', 'visibility', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.subjectCode is string && data.subjectCode.size() >= 2 && data.subjectCode.size() <= 20
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 80
+        && data.dueDate is string && data.dueDate.size() >= 4 && data.dueDate.size() <= 40
+        && data.maxScore is number && data.maxScore >= 1 && data.maxScore <= 500
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 600
+        && isValidId(data.createdByUid)
+        && data.createdByName is string && data.createdByName.size() >= 2 && data.createdByName.size() <= 100
+        && data.visibility == 'campus'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssignmentSubmission(data) {
+      return data.keys().hasAll(['assignmentId', 'assignmentTitle', 'studentUid', 'studentName', 'status', 'submissionNote', 'score', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['assignmentId', 'assignmentTitle', 'studentUid', 'studentName', 'status', 'submissionNote', 'score', 'createdAt', 'updatedAt'])
+        && isValidId(data.assignmentId)
+        && data.assignmentTitle is string && data.assignmentTitle.size() >= 2 && data.assignmentTitle.size() <= 140
+        && isValidId(data.studentUid)
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100
+        && data.status in ['pending', 'submitted', 'graded']
+        && data.submissionNote is string && data.submissionNote.size() <= 500
+        && data.score is number && data.score >= 0 && data.score <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLibraryBook(data) {
+      return data.keys().hasAll(['title', 'author', 'category', 'isbn', 'totalCopies', 'availableCopies', 'visibility', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'author', 'category', 'isbn', 'totalCopies', 'availableCopies', 'visibility', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.author is string && data.author.size() >= 2 && data.author.size() <= 120
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 60
+        && data.isbn is string && data.isbn.size() >= 4 && data.isbn.size() <= 32
+        && data.totalCopies is number && data.totalCopies >= 1 && data.totalCopies <= 500
+        && data.availableCopies is number && data.availableCopies >= 0 && data.availableCopies <= data.totalCopies
+        && data.visibility == 'campus'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLibraryLoan(data) {
+      return data.keys().hasAll(['bookId', 'bookTitle', 'studentUid', 'studentName', 'status', 'dueDate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['bookId', 'bookTitle', 'studentUid', 'studentName', 'status', 'dueDate', 'createdAt', 'updatedAt'])
+        && isValidId(data.bookId)
+        && data.bookTitle is string && data.bookTitle.size() >= 2 && data.bookTitle.size() <= 160
+        && isValidId(data.studentUid)
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100
+        && data.status in ['borrowed', 'returned']
+        && data.dueDate is string && data.dueDate.size() >= 4 && data.dueDate.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLabReservation(data) {
+      return data.keys().hasAll(['labId', 'labName', 'workstationNo', 'slotTime', 'dateStr', 'purpose', 'studentUid', 'studentName', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['labId', 'labName', 'workstationNo', 'slotTime', 'dateStr', 'purpose', 'studentUid', 'studentName', 'status', 'createdAt', 'updatedAt'])
+        && data.labId is string && data.labId.size() >= 2 && data.labId.size() <= 40
+        && data.labName is string && data.labName.size() >= 2 && data.labName.size() <= 120
+        && data.workstationNo is string && data.workstationNo.size() >= 1 && data.workstationNo.size() <= 24
+        && data.slotTime is string && data.slotTime.size() >= 3 && data.slotTime.size() <= 60
+        && data.dateStr is string && data.dateStr.size() >= 4 && data.dateStr.size() <= 32
+        && data.purpose is string && data.purpose.size() >= 2 && data.purpose.size() <= 200
+        && isValidId(data.studentUid)
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100
+        && data.status in ['reserved', 'cancelled', 'completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWifiSession(data) {
+      return data.keys().hasAll(['studentUid', 'ssid', 'ipAddress', 'macAlias', 'status', 'expiresAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['studentUid', 'ssid', 'ipAddress', 'macAlias', 'status', 'expiresAtMs', 'createdAt', 'updatedAt'])
+        && isValidId(data.studentUid)
+        && data.ssid is string && data.ssid.size() >= 2 && data.ssid.size() <= 64
+        && data.ipAddress is string && data.ipAddress.size() >= 7 && data.ipAddress.size() <= 45
+        && data.macAlias is string && data.macAlias.size() >= 4 && data.macAlias.size() <= 32
+        && data.status in ['connected', 'disconnected', 'expired']
+        && data.expiresAtMs is number && data.expiresAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['eventType', 'actorUid', 'actorEmail', 'actorRole', 'targetUid', 'outcome', 'summary', 'source', 'createdAt'])
+        && data.keys().hasOnly(['eventType', 'actorUid', 'actorEmail', 'actorRole', 'targetUid', 'outcome', 'summary', 'source', 'createdAt'])
+        && data.eventType in [
+          'USER_REGISTERED',
+          'LOGIN_SUCCESS',
+          'LOGIN_FAILED',
+          'LOCKOUT_SIMULATION',
+          'PASSWORD_RESET_REQUESTED',
+          'PASSWORD_CHANGED',
+          'LOGOUT',
+          'UNAUTHORIZED_ACCESS_ATTEMPT',
+          'ADMIN_ROLE_CHANGED',
+          'ADMIN_STATUS_CHANGED',
+          'ADMIN_SESSION_REVOKED',
+          'ADMIN_POLICY_UPDATED',
+          'LAB_DEMO_EXECUTED'
+        ]
+        && data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128
+        && data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 120
+        && data.actorRole in ['student', 'faculty', 'admin', 'unauthenticated']
+        && data.targetUid is string && data.targetUid.size() <= 128
+        && data.outcome in ['success', 'failure', 'blocked', 'simulated']
+        && data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 300
+        && data.source in ['client', 'server-verified', 'simulator']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSecurityPolicy(data) {
+      return data.keys().hasAll(['minPasswordLength', 'requireUppercase', 'requireNumber', 'requireSpecial', 'maxFailedAttemptsSim', 'lockoutMinutesSim', 'sessionTimeoutMinutes', 'visibility', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['minPasswordLength', 'requireUppercase', 'requireNumber', 'requireSpecial', 'maxFailedAttemptsSim', 'lockoutMinutesSim', 'sessionTimeoutMinutes', 'visibility', 'updatedByUid', 'updatedAt'])
+        && data.minPasswordLength is number && data.minPasswordLength >= 6 && data.minPasswordLength <= 32
+        && data.requireUppercase is bool
+        && data.requireNumber is bool
+        && data.requireSpecial is bool
+        && data.maxFailedAttemptsSim is number && data.maxFailedAttemptsSim >= 3 && data.maxFailedAttemptsSim <= 10
+        && data.lockoutMinutesSim is number && data.lockoutMinutesSim >= 1 && data.lockoutMinutesSim <= 60
+        && data.sessionTimeoutMinutes is number && data.sessionTimeoutMinutes >= 5 && data.sessionTimeoutMinutes <= 1440
+        && data.visibility == 'campus'
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    // Users collection: strict PII isolation and anti-escalation
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin() || (isFaculty() && existing().role == 'student'));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid) || (isFaculty() && resource.data.role == 'student');
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().status == 'active'
+        && incoming().sessionRevokedAt == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().role == 'student';
+
+      allow update: if isValidId(userId)
+        && isSignedIn()
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'sessionRevokedAt', 'fullName', 'department', 'campusId', 'updatedAt']))
+          || (isOwner(userId) && incoming().role == existing().role && incoming().status == existing().status && incoming().sessionRevokedAt == existing().sessionRevokedAt && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'department', 'campusId', 'updatedAt']))
+          || (isOwner(userId) && incoming().role == existing().role && incoming().status == existing().status && incoming().sessionRevokedAt == existing().sessionRevokedAt && incoming().diff(existing()).affectedKeys().hasOnly(['lastLoginAt', 'updatedAt']))
+        );
+
+      allow delete: if false;
+    }
+
+    // Admins lookup collection
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || isBootstrappedAdmin();
+      allow create: if isValidId(userId)
+        && isValidAdminMarker(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && (
+          isAdmin()
+          || (isOwner(userId) && isBootstrappedAdmin() && incoming().grantedBy == 'server-bootstrap')
+        );
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    // Academics collection
+    match /academics/{recordId} {
+      allow get: if isValidId(recordId) && (isAdmin() || isFaculty() || (isSignedIn() && existing().studentUid == request.auth.uid));
+      allow list: if isAdmin() || isFaculty() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+
+      allow create: if isValidId(recordId)
+        && (isFaculty() || isAdmin())
+        && isValidAcademicRecord(incoming())
+        && exists(/databases/$(database)/documents/users/$(incoming().studentUid))
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(recordId)
+        && (isFaculty() || isAdmin())
+        && isValidAcademicRecord(incoming())
+        && incoming().studentUid == existing().studentUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['attendedClasses', 'totalClasses', 'attendancePct', 'internalMarks', 'maxMarks', 'semesterGrade', 'semester', 'updatedByUid', 'updatedAt']);
+
+      allow delete: if isValidId(recordId) && isAdmin();
+    }
+
+    // Study materials collection
+    match /materials/{materialId} {
+      allow get: if isValidId(materialId) && isSignedIn() && existing().visibility == 'campus';
+      allow list: if isSignedIn() && resource.data.visibility == 'campus';
+
+      allow create: if isValidId(materialId)
+        && (isFaculty() || isAdmin())
+        && isValidStudyMaterial(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(materialId)
+        && (isAdmin() || (isFaculty() && existing().authorUid == request.auth.uid))
+        && isValidStudyMaterial(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subjectCode', 'department', 'description', 'resourceType', 'resourceUrl', 'updatedAt']);
+
+      allow delete: if isValidId(materialId) && (isAdmin() || (isFaculty() && existing().authorUid == request.auth.uid));
+    }
+
+    // Assignments collection
+    match /assignments/{assignmentId} {
+      allow get: if isValidId(assignmentId) && isSignedIn() && existing().visibility == 'campus';
+      allow list: if isSignedIn() && resource.data.visibility == 'campus';
+
+      allow create: if isValidId(assignmentId)
+        && (isFaculty() || isAdmin())
+        && isValidAssignment(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(assignmentId)
+        && (isAdmin() || (isFaculty() && existing().createdByUid == request.auth.uid))
+        && isValidAssignment(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subjectCode', 'department', 'dueDate', 'maxScore', 'description', 'updatedAt']);
+
+      allow delete: if isValidId(assignmentId) && (isAdmin() || (isFaculty() && existing().createdByUid == request.auth.uid));
+    }
+
+    // Assignment submissions collection
+    match /assignment_submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && (isAdmin() || isFaculty() || (isSignedIn() && existing().studentUid == request.auth.uid));
+      allow list: if isAdmin() || isFaculty() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+
+      allow create: if isValidId(submissionId)
+        && isSignedIn()
+        && isValidAssignmentSubmission(incoming())
+        && incoming().studentUid == request.auth.uid
+        && exists(/databases/$(database)/documents/assignments/$(incoming().assignmentId))
+        && incoming().status == 'submitted'
+        && incoming().score == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(submissionId)
+        && isSignedIn()
+        && isValidAssignmentSubmission(incoming())
+        && incoming().assignmentId == existing().assignmentId
+        && incoming().studentUid == existing().studentUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          ((isFaculty() || isAdmin()) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'score', 'updatedAt']))
+          || (existing().studentUid == request.auth.uid && existing().status != 'graded' && incoming().status == 'submitted' && incoming().score == existing().score && incoming().diff(existing()).affectedKeys().hasOnly(['submissionNote', 'status', 'updatedAt']))
+        );
+
+      allow delete: if false;
+    }
+
+    // Library books collection
+    match /library_books/{bookId} {
+      allow get: if isValidId(bookId) && isSignedIn() && existing().visibility == 'campus';
+      allow list: if isSignedIn() && resource.data.visibility == 'campus';
+
+      allow create: if isValidId(bookId)
+        && (isFaculty() || isAdmin())
+        && isValidLibraryBook(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(bookId)
+        && isSignedIn()
+        && isValidLibraryBook(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'author', 'category', 'isbn', 'totalCopies', 'availableCopies', 'updatedAt']))
+          || (incoming().title == existing().title && incoming().author == existing().author && incoming().category == existing().category && incoming().isbn == existing().isbn && incoming().totalCopies == existing().totalCopies && incoming().diff(existing()).affectedKeys().hasOnly(['availableCopies', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(bookId) && isAdmin();
+    }
+
+    // Library loans collection
+    match /library_loans/{loanId} {
+      allow get: if isValidId(loanId) && (isAdmin() || (isSignedIn() && existing().studentUid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+
+      allow create: if isValidId(loanId)
+        && isSignedIn()
+        && isValidLibraryLoan(incoming())
+        && incoming().studentUid == request.auth.uid
+        && exists(/databases/$(database)/documents/library_books/$(incoming().bookId))
+        && incoming().status == 'borrowed'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(loanId)
+        && isSignedIn()
+        && isValidLibraryLoan(incoming())
+        && incoming().bookId == existing().bookId
+        && incoming().studentUid == existing().studentUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().studentUid == request.auth.uid && existing().status == 'borrowed' && incoming().status == 'returned' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if false;
+    }
+
+    // Lab reservations collection
+    match /lab_reservations/{reservationId} {
+      allow get: if isValidId(reservationId) && (isAdmin() || isFaculty() || (isSignedIn() && existing().studentUid == request.auth.uid));
+      allow list: if isAdmin() || isFaculty() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+
+      allow create: if isValidId(reservationId)
+        && isSignedIn()
+        && isValidLabReservation(incoming())
+        && incoming().studentUid == request.auth.uid
+        && incoming().status == 'reserved'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(reservationId)
+        && isSignedIn()
+        && isValidLabReservation(incoming())
+        && incoming().studentUid == existing().studentUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().studentUid == request.auth.uid && existing().status == 'reserved' && incoming().status == 'cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if false;
+    }
+
+    // Campus Wi-Fi sessions collection
+    match /wifi_sessions/{sessionId} {
+      allow get: if isValidId(sessionId) && (isAdmin() || (isSignedIn() && existing().studentUid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+
+      allow create: if isValidId(sessionId)
+        && isSignedIn()
+        && isValidWifiSession(incoming())
+        && incoming().studentUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(sessionId)
+        && isSignedIn()
+        && isValidWifiSession(incoming())
+        && incoming().studentUid == existing().studentUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().studentUid == request.auth.uid && existing().status == 'connected' && incoming().status in ['disconnected', 'expired'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if false;
+    }
+
+    // Security audit logs collection (immutable)
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && (isAdmin() || (isSignedIn() && existing().actorUid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.actorUid == request.auth.uid);
+
+      allow create: if isValidId(logId)
+        && isSignedIn()
+        && isValidAuditLog(incoming())
+        && incoming().createdAt == request.time
+        && (
+          isAdmin()
+          || (
+            incoming().actorUid == request.auth.uid
+            && incoming().eventType in [
+              'USER_REGISTERED',
+              'LOGIN_SUCCESS',
+              'LOCKOUT_SIMULATION',
+              'PASSWORD_CHANGED',
+              'LOGOUT',
+              'UNAUTHORIZED_ACCESS_ATTEMPT',
+              'LAB_DEMO_EXECUTED'
+            ]
+          )
+        );
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Campus security policy collection
+    match /security_policies/{policyId} {
+      allow get: if isValidId(policyId) && isSignedIn() && existing().visibility == 'campus';
+      allow list: if isSignedIn() && resource.data.visibility == 'campus';
+
+      allow create: if isValidId(policyId)
+        && isAdmin()
+        && isValidSecurityPolicy(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(policyId)
+        && isAdmin()
+        && isValidSecurityPolicy(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'minPasswordLength',
+          'requireUppercase',
+          'requireNumber',
+          'requireSpecial',
+          'maxFailedAttemptsSim',
+          'lockoutMinutesSim',
+          'sessionTimeoutMinutes',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+  }
+}
